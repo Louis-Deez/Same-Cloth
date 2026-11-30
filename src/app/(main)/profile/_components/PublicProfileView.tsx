@@ -17,7 +17,6 @@ export function PublicProfileView({ handle }: { handle: string }) {
   const [followLoading, setFollowLoading] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
 
-
   useEffect(() => {
     let cancelled = false;
 
@@ -38,57 +37,55 @@ export function PublicProfileView({ handle }: { handle: string }) {
   }, [handle]);
 
   useEffect(() => {
-  if (!profile || !user || authLoading) return;
+    if (!profile || !user || authLoading) return;
 
-  let cancelled = false;
+    let cancelled = false;
 
-  loadFollowStats(profile.user_id, user.id)
-    .then((stats) => {
-      if (cancelled) return;
-      setFollowStats(stats);
-      setFollowError(null);
-    })
-    .catch((cause: unknown) => {
-      if (!cancelled) {
-        setFollowError(
-          cause instanceof Error ? cause.message : "Could not load follow information.",
-        );
-      }
-    });
+    loadFollowStats(profile.user_id, user.id)
+      .then((stats) => {
+        if (cancelled) return;
+        setFollowStats(stats);
+        setFollowError(null);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setFollowError(cause instanceof Error ? cause.message : "Could not load follow information.");
+        }
+      });
 
-  return () => {
-    cancelled = true;
-  };
-}, [profile, user, authLoading]);
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, user, authLoading]);
 
   const refreshFollowStats = async (profileUserId: string, currentUserId: string) => {
-  setFollowLoading(true);
-  setFollowError(null);
+    setFollowLoading(true);
+    setFollowError(null);
 
-  try {
-    setFollowStats(await loadFollowStats(profileUserId, currentUserId));
-  } catch (cause) {
-    setFollowError(cause instanceof Error ? cause.message : "Could not load follow information.");
-  } finally {
-    setFollowLoading(false);
-  }
-};
+    try {
+      setFollowStats(await loadFollowStats(profileUserId, currentUserId));
+    } catch (cause) {
+      setFollowError(cause instanceof Error ? cause.message : "Could not load follow information.");
+    } finally {
+      setFollowLoading(false);
+    }
+  };
 
-const handleToggleFollow = async () => {
-  if (!profile || !user || !followStats || followLoading || profile.user_id === user.id) return;
+  const handleToggleFollow = async () => {
+    if (!profile || !user || !followStats || followLoading || profile.user_id === user.id) return;
 
-  const shouldFollow = !followStats.isFollowing;
-  setFollowLoading(true);
-  setFollowError(null);
+    const shouldFollow = !followStats.isFollowing;
+    setFollowLoading(true);
+    setFollowError(null);
 
-  try {
-    await setFollowRelationship(profile.user_id, user.id, shouldFollow);
-    await refreshFollowStats(profile.user_id, user.id);
-  } catch (cause) {
-    setFollowError(cause instanceof Error ? cause.message : "Could not update follow status.");
-    setFollowLoading(false);
-  }
-};
+    try {
+      await setFollowRelationship(profile.user_id, user.id, shouldFollow);
+      await refreshFollowStats(profile.user_id, user.id);
+    } catch (cause) {
+      setFollowError(cause instanceof Error ? cause.message : "Could not update follow status.");
+      setFollowLoading(false);
+    }
+  };
 
   if (loading) return <p className="p-8">Loading profile...</p>;
   if (error) return <p className="p-8" role="alert">{error}</p>;
@@ -100,41 +97,55 @@ const handleToggleFollow = async () => {
         <Image
           src={profile.banner_url ?? "/images/placeholder_banner.jpeg"}
           width={1000}
-          height={500}
+          height={1000}
+          priority
           unoptimized
           alt={`${profile.handle ?? "User"} banner`}
           className="aspect-video w-full border-b object-cover"
         />
-        <div className="flex flex-col gap-y-4 p-6 lg:px-8">
-          <Image
-            src={profile.profile_picture_url ?? "/images/default_pfp.svg"}
-            width={128}
-            height={128}
-            unoptimized
-            alt={`${profile.handle ?? "User"} profile`}
-            className="bg-surface -mt-12 size-24 rounded-3xl border object-cover shadow-xl"
-          />
-          <div>
-            <h3 className="text-accent">{profile.display_name}</h3>
-            <h5>{profile.handle ? `@${profile.handle}` : "User"}</h5>
+
+        <div className="flex flex-col gap-y-4 lg:px-8">
+          <div className="relative -mt-12 block aspect-square w-24">
+            <Image
+              src={profile.profile_picture_url ?? "/images/default_pfp.svg"}
+              width={1000}
+              height={1000}
+              priority
+              unoptimized
+              alt={`${profile.handle ?? "User"} profile`}
+              className="bg-surface size-full rounded-3xl border object-cover shadow-xl"
+            />
           </div>
-          {profile.bio && <p>{profile.bio}</p>}
 
-<div className="flex gap-x-4">
-  <p>Followers: {followStats?.followerCount ?? "—"}</p>
-  <p>Following: {followStats?.followingCount ?? "—"}</p>
-</div>
+          <div className="flex flex-col gap-y-4">
+            <div className="flex flex-col">
+              <h3 className="text-accent">{profile.display_name}</h3>
+              <h5>{profile.handle}</h5>
+            </div>
+            {profile.bio && <span>{profile.bio}</span>}
 
-{user && profile.user_id !== user.id && (
-  <Button
-    label={followStats?.isFollowing ? "Following" : "Follow"}
-    primary={!followStats?.isFollowing}
-    disabled={!followStats || followLoading}
-    onClick={handleToggleFollow}
-  />
-)}
+            <div className="flex flex-col gap-y-1">
+              <div className="flex w-full justify-between">
+                <p>Followers</p>
+                <p>{followStats?.followerCount ?? "-"}</p>
+              </div>
+              <div className="flex w-full justify-between">
+                <p>Following</p>
+                <p>{followStats?.followingCount ?? "-"}</p>
+              </div>
+            </div>
 
-{followError && <p role="alert">{followError}</p>}
+            {user && profile.user_id !== user.id && (
+              <Button
+                label={followStats?.isFollowing ? "Following" : "Follow"}
+                primary={!followStats?.isFollowing}
+                disabled={!followStats || followLoading}
+                onClick={handleToggleFollow}
+              />
+            )}
+
+            {followError && <p role="alert">{followError}</p>}
+          </div>
         </div>
       </aside>
 
