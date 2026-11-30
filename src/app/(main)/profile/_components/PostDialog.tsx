@@ -2,7 +2,15 @@ import type { ProfilePost } from "@/lib/supabase/loadUserPosts";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import Image from "next/image";
-import { ChatBubbleIcon, Cross2Icon, HeartFilledIcon, HeartIcon, PaperPlaneIcon } from "@radix-ui/react-icons";
+import {
+  ChatBubbleIcon,
+  Cross2Icon,
+  HeartFilledIcon,
+  HeartIcon,
+  PaperPlaneIcon,
+  Pencil1Icon,
+  TrashIcon,
+} from "@radix-ui/react-icons";
 import { Button } from "@/components/Button";
 import { formatDate } from "@/components/misc/date/formatDate";
 import { updatePostCaption } from "@/lib/supabase/updatePostCaption";
@@ -16,12 +24,15 @@ interface PostDialogProps {
   onClose: () => void;
   onChanged: () => void;
   enableInteractions: boolean;
-  onInteractionsChanged: (postId: string, counts: { likeCount:number; commentCount: number }) => void;
+  onInteractionsChanged: (postId: string, counts: { likeCount: number; commentCount: number }) => void;
 }
 
 /**
  * @param post - The post to display
+ * @param enableInteractions - Whether likes and comments are shown
  * @param onClose - Function to call when the dialog is closed
+ * @param onChanged - Called after the caption is edited or the post is deleted
+ * @param onInteractionsChanged - Called with fresh like/comment counts after a like or comment
  *
  * @Component - The PostDialog component is a modal dialog that displays a single post. It includes the post's image,
  * caption, author information, and comments.
@@ -29,15 +40,51 @@ interface PostDialogProps {
 
 export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInteractionsChanged }: PostDialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
-  const { profile, user } = useAuth();
+  const { user } = useAuth();
   const [editing, setEditing] = useState(false);
-  const [caption, setCaption] = useState(post?.caption ?? "");
+  const [caption, setCaption] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [comment, setComment] = useState("");
   const [interactions, setInteractions] = useState<PostInteractions | null>(null);
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const [interactionPending, setInteractionPending] = useState(false);
+
+  const isOwner = !!post && post.user_id === user?.id;
+
+  useEffect(() => {
+    if (post) ref.current?.showModal();
+    else ref.current?.close();
+  }, [post]);
+
+  useEffect(() => {
+    if (!post || !enableInteractions || !user) return;
+
+    let cancelled = false;
+
+    loadPostInteractions(post.post_id, user.id)
+      .then((result) => {
+        if (!cancelled) setInteractions(result);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setInteractionError(cause instanceof Error ? cause.message : "Could not load post interactions.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enableInteractions, post, user]);
+
+  const handleClose = () => {
+    setComment("");
+    setEditing(false);
+    setActionError(null);
+    setInteractions(null);
+    setInteractionError(null);
+    onClose();
+  };
 
   const handleSaveCaption = async () => {
     if (!post || saving) return;
@@ -75,74 +122,44 @@ export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInt
     }
   };
 
-  useEffect(() => {
-    if (post) ref.current?.showModal();
-    else ref.current?.close();
-  }, [post]);
-
-  useEffect(() => {
-  if (!post || !enableInteractions || !user) return;
-
-  let cancelled = false;
-
-  loadPostInteractions(post.post_id, user.id)
-    .then((result) => {
-      if (!cancelled) setInteractions(result);
-    })
-    .catch((cause: unknown) => {
-      if (!cancelled) {
-        setInteractionError(cause instanceof Error ? cause.message : "Could not load post interactions.");
-      }
-    });
-
-  return () => {
-    cancelled = true;
-  };
-}, [enableInteractions, post, user]);
-
-  const handleClose = () => {
-    setComment("");
-    onClose();
-  };
-
   const handleToggleLike = async () => {
-  if (!post || !user || !interactions || interactionPending) return;
+    if (!post || !user || !interactions || interactionPending) return;
 
-  setInteractionPending(true);
-  setInteractionError(null);
+    setInteractionPending(true);
+    setInteractionError(null);
 
-  try {
-    await setPostLiked(post.post_id, user.id, !interactions.likedByCurrentUser);
-    const updated = await loadPostInteractions(post.post_id, user.id);
-    setInteractions(updated);
-    onInteractionsChanged(post.post_id, updated);
-  } catch (cause) {
-    setInteractionError(cause instanceof Error ? cause.message : "Could not update your like.");
-  } finally {
-    setInteractionPending(false);
-  }
-};
+    try {
+      await setPostLiked(post.post_id, user.id, !interactions.likedByCurrentUser);
+      const updated = await loadPostInteractions(post.post_id, user.id);
+      setInteractions(updated);
+      onInteractionsChanged(post.post_id, updated);
+    } catch (cause) {
+      setInteractionError(cause instanceof Error ? cause.message : "Could not update your like.");
+    } finally {
+      setInteractionPending(false);
+    }
+  };
 
-const handleAddComment = async () => {
-  if (!post || !user || interactionPending) return;
-  const body = comment.trim();
-  if (!body) return;
+  const handleAddComment = async () => {
+    if (!post || !user || interactionPending) return;
+    const body = comment.trim();
+    if (!body) return;
 
-  setInteractionPending(true);
-  setInteractionError(null);
+    setInteractionPending(true);
+    setInteractionError(null);
 
-  try {
-    await addPostComment(post.post_id, user.id, body);
-    setComment("");
-    const updated = await loadPostInteractions(post.post_id, user.id);
-    setInteractions(updated);
-    onInteractionsChanged(post.post_id, updated);
-  } catch (cause) {
-    setInteractionError(cause instanceof Error ? cause.message : "Could not add your comment.");
-  } finally {
-    setInteractionPending(false);
-  }
-};
+    try {
+      await addPostComment(post.post_id, user.id, body);
+      setComment("");
+      const updated = await loadPostInteractions(post.post_id, user.id);
+      setInteractions(updated);
+      onInteractionsChanged(post.post_id, updated);
+    } catch (cause) {
+      setInteractionError(cause instanceof Error ? cause.message : "Could not add your comment.");
+    } finally {
+      setInteractionPending(false);
+    }
+  };
 
   return (
     <dialog
@@ -155,173 +172,190 @@ const handleAddComment = async () => {
     >
       {post && (
         <div className="flex w-full">
+          {/* the image is the only thing that decides the dialog's height */}
           <div className="bg-surface border-line relative aspect-square flex-1 border-r">
             {post.imageUrl && (
-              <Image
-                src={post.imageUrl}
-                alt={post.caption ?? "Post image"}
-                fill
-                unoptimized
-                className="object-contain"
-              />
+              <Image src={post.imageUrl} alt={post.caption ?? "Post image"} fill unoptimized className="object-contain" />
             )}
           </div>
 
-          <div className="flex w-96 shrink-0 flex-col gap-y-4 p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-x-2">
-                <Image
-                  src={post.author?.profile_picture_url ?? "/images/default_pfp.svg"}
-                  width={1000}
-                  height={1000}
-                  unoptimized
-                  alt="avatar"
-                  className="bg-surface aspect-square max-w-8 rounded-full border object-cover"
-                />
-              {post.author?.handle ? (
-                <Link href={`/profile/${encodeURIComponent(post.author.handle)}`} className="hover:underline">
-                  {post.author.display_name ?? `@${post.author.handle}`}
-                </Link>
-              ) : (
-                <h6>User</h6>
-              )}
-              </div>
-              <button
-                type="button"
-                onClick={() => ref.current?.close()}
-                className="text-muted hover:text-foreground cursor-pointer"
-                aria-label="Close"
-              >
-                <Cross2Icon className="size-5" />
-              </button>
-            </div>
-
-            {editing ? (
-              <div className="flex flex-col gap-2">
-                <textarea
-                  value={caption}
-                  maxLength={2000}
-                  disabled={saving}
-                  onChange={(event) => setCaption(event.target.value)}
-                  className="border-line min-h-24 rounded-xl border p-3"
-                  aria-label="Post caption"
-                />
-                <div className="flex gap-2">
-                  <button type="button" disabled={saving} onClick={handleSaveCaption}>
-                    {saving ? "Saving..." : "Save caption"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => {
-                      setCaption(post.caption ?? "");
-                      setEditing(false);
-                    }}
-                  >
-                    Cancel
-                  </button>
+          {/* absolute inner box: this column can't make the dialog taller */}
+          <div className="relative w-96 shrink-0">
+            <div className="absolute inset-0 flex flex-col gap-y-4 p-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-x-2">
+                  <Image
+                    src={post.author?.profile_picture_url ?? "/images/default_pfp.svg"}
+                    width={1000}
+                    height={1000}
+                    unoptimized
+                    alt="avatar"
+                    className="bg-surface aspect-square max-w-8 rounded-full border object-cover"
+                  />
+                  {post.author?.handle ? (
+                    <Link href={`/profile/${encodeURIComponent(post.author.handle)}`} className="hover:underline">
+                      {post.author.display_name ?? `@${post.author.handle}`}
+                    </Link>
+                  ) : (
+                    <h6>User</h6>
+                  )}
                 </div>
-              </div>
-            ) : (
-              <span>{post.caption}</span>
-            )}
-
-            {actionError && <p role="alert">{actionError}</p>}
-
-            {post.user_id === user?.id && !editing && (
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setEditing(true)}>
-                  Edit caption
-                </button>
-                <button type="button" disabled={saving} onClick={handleDeletePost}>
-                  Delete post
-                </button>
-              </div>
-            )}
-            <span className="text-subtle">{formatDate(post.created_at)}</span>
-
-            <hr />
-
-            {enableInteractions && (
-  <>
-    <hr />
-    <div className="flex-1 overflow-y-auto">
-      {interactionError && <p role="alert">{interactionError}</p>}
-      {!user ? (
-        <p className="text-muted">Sign in to like or comment.</p>
-      ) : !interactions ? (
-        <p className="text-muted">Loading likes and comments...</p>
-      ) : interactions.comments.length === 0 ? (
-        <p className="text-muted">No comments yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-y-3">
-          {interactions.comments.map((item) => (
-            <li key={item.comment_id} className="flex flex-col">
-              {item.handle ? (
-                <Link
-                  href={`/profile/${encodeURIComponent(item.handle)}`}
-                  className="font-medium hover:underline"
+                <button
+                  type="button"
+                  onClick={() => ref.current?.close()}
+                  className="text-muted hover:text-foreground cursor-pointer"
+                  aria-label="Close"
                 >
-                  {item.display_name ?? `@${item.handle}`}
-                </Link>
+                  <Cross2Icon className="size-5" />
+                </button>
+              </div>
+
+              {editing ? (
+                <div className="flex flex-col gap-2">
+                  <textarea
+                    value={caption}
+                    maxLength={2000}
+                    disabled={saving}
+                    onChange={(event) => setCaption(event.target.value)}
+                    className="border-line min-h-24 rounded-xl border p-3"
+                    aria-label="Post caption"
+                  />
+                  <div className="flex gap-2">
+                    <button type="button" disabled={saving} onClick={handleSaveCaption} className="cursor-pointer">
+                      {saving ? "Saving..." : "Save caption"}
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setEditing(false)} className="cursor-pointer">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <span className="font-medium">{item.display_name ?? "User"}</span>
+                post.caption && <span className="max-h-32 overflow-y-auto">{post.caption}</span>
               )}
-              <span>{item.body}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
 
-    <hr />
-    <div className="flex items-center gap-x-4">
-      <button
-        type="button"
-        onClick={handleToggleLike}
-        disabled={!user || !interactions || interactionPending}
-        aria-label={interactions?.likedByCurrentUser ? "Unlike" : "Like"}
-        className="flex items-center gap-x-1 disabled:cursor-not-allowed"
-      >
-        {interactions?.likedByCurrentUser ? (
-          <HeartFilledIcon className="size-5 text-red-500" />
-        ) : (
-          <HeartIcon className="size-5" />
-        )}
-        <span>{interactions?.likeCount ?? 0}</span>
-      </button>
-      <div className="flex items-center gap-x-1">
-        <ChatBubbleIcon className="size-5" />
-        <span>{interactions?.commentCount ?? 0}</span>
-      </div>
-    </div>
+              <span className="text-subtle">{formatDate(post.created_at)}</span>
 
-    <div className="flex gap-x-2">
-      <input
-        type="text"
-        maxLength={2000}
-        placeholder="Add a comment..."
-        value={comment}
-        disabled={!user || interactionPending}
-        onChange={(event) => setComment(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void handleAddComment();
-          }
-        }}
-        className="border-line flex-1 rounded-xl border px-3 py-2"
-      />
-      <Button
-        icon={<PaperPlaneIcon />}
-        primary
-        disabled={!user || !comment.trim() || interactionPending}
-        className="px-4!"
-        onClick={handleAddComment}
-      />
-    </div>
-  </>
-)}
+              {actionError && <p role="alert">{actionError}</p>}
+
+              {isOwner && !editing && (
+                <>
+                  <hr />
+                  <div className="flex gap-x-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCaption(post.caption ?? "");
+                        setEditing(true);
+                      }}
+                      className="text-muted hover:text-foreground flex cursor-pointer items-center gap-x-1"
+                    >
+                      <Pencil1Icon />
+                      Edit caption
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleDeletePost}
+                      className="text-muted flex cursor-pointer items-center gap-x-1 hover:text-red-500"
+                    >
+                      <TrashIcon />
+                      Delete post
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {enableInteractions && (
+                <>
+                  <hr />
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {interactionError && <p role="alert">{interactionError}</p>}
+                    {!user ? (
+                      <p className="text-muted">Sign in to like or comment.</p>
+                    ) : !interactions ? (
+                      <p className="text-muted">Loading likes and comments...</p>
+                    ) : interactions.comments.length === 0 ? (
+                      <p className="text-muted">No comments yet.</p>
+                    ) : (
+                      <ul className="flex flex-col gap-y-3">
+                        {interactions.comments.map((item) => (
+                          <li key={item.comment_id} className="flex gap-x-2">
+                            <Image
+                              src={item.profile_picture_url ?? "/images/default_pfp.svg"}
+                              width={64}
+                              height={64}
+                              unoptimized
+                              alt=""
+                              className="bg-surface aspect-square size-8 shrink-0 rounded-full border object-cover"
+                            />
+                            <div className="flex min-w-0 flex-col">
+                              {item.handle ? (
+                                <Link
+                                  href={`/profile/${encodeURIComponent(item.handle)}`}
+                                  className="font-medium hover:underline"
+                                >
+                                  {item.display_name ?? `@${item.handle}`}
+                                </Link>
+                              ) : (
+                                <span className="font-medium">{item.display_name ?? "User"}</span>
+                              )}
+                              <span className="break-words">{item.body}</span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <hr />
+                  <div className="flex items-center gap-x-4">
+                    <button
+                      type="button"
+                      onClick={handleToggleLike}
+                      disabled={!user || !interactions || interactionPending}
+                      aria-label={interactions?.likedByCurrentUser ? "Unlike" : "Like"}
+                      className="flex cursor-pointer items-center gap-x-1 disabled:cursor-not-allowed"
+                    >
+                      {interactions?.likedByCurrentUser ? (
+                        <HeartFilledIcon className="size-5 text-red-500" />
+                      ) : (
+                        <HeartIcon className="size-5" />
+                      )}
+                      <span>{interactions?.likeCount ?? 0}</span>
+                    </button>
+                    <div className="flex items-center gap-x-1">
+                      <ChatBubbleIcon className="size-5" />
+                      <span>{interactions?.commentCount ?? 0}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-x-2">
+                    <input
+                      type="text"
+                      maxLength={2000}
+                      placeholder="Add a comment..."
+                      value={comment}
+                      disabled={!user || interactionPending}
+                      onChange={(event) => setComment(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void handleAddComment();
+                        }
+                      }}
+                      className="border-line flex-1 rounded-xl border px-3 py-2"
+                    />
+                    <Button
+                      icon={<PaperPlaneIcon />}
+                      primary
+                      disabled={!user || !comment.trim() || interactionPending}
+                      className="px-4!"
+                      onClick={handleAddComment}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}

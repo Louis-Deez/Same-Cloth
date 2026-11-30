@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { loadPublicProfile, type PublicProfile } from "@/lib/supabase/loadPublicProfile";
 import { PostsGrid } from "@/app/(main)/profile/_components/PostsGrid";
 import { useAuth } from "@/lib/auth/AuthProvider";
