@@ -89,37 +89,37 @@ const Navbar = () => {
           <NavButton key={link.label} {...link} />
         ))}
       </div>
-       <div className="hidden md:block">
-        <UserSearch />
-      </div>
 
       {/*<ThemeToggle/>*/}
 
-      <div className="relative hidden md:block">
-        <button
-          type="button"
-          popoverTarget="profile-menu"
-          aria-label="Profile menu"
-          className="block"
-          style={{ anchorName: "--profile-btn" } as React.CSSProperties}
-        >
-          <Image
-            src={avatarSrc}
-            width={1000}
-            height={1000}
-            priority
-            alt="placeholder_profile"
-            className="bg-surface aspect-square max-w-10 rounded-3xl border-1 object-cover"
-          />
-        </button>
+      <div className="hidden items-center gap-x-2 md:flex">
+        <UserSearch />
 
-        {/* This one is vibecoded; popover is a pain to set up :( */}
-        <AccountSettingsModal
-          id="profile-menu"
-          posAnchor="--profile-btn"
-          posArea="bottom span-left"
-          onSignOut={handleSignOut}
-        />
+        <div className="relative">
+          <button
+            type="button"
+            popoverTarget="profile-menu"
+            aria-label="Profile menu"
+            className="block"
+            style={{ anchorName: "--profile-btn" } as React.CSSProperties}
+          >
+            <Image
+              src={avatarSrc}
+              width={1000}
+              height={1000}
+              priority
+              alt="placeholder_profile"
+              className="bg-surface aspect-square max-w-10 rounded-3xl border-1 object-cover"
+            />
+          </button>
+
+          <AccountSettingsModal
+            id="profile-menu"
+            posAnchor="--profile-btn"
+            posArea="bottom span-left"
+            onSignOut={handleSignOut}
+          />
+        </div>
       </div>
 
       <button
