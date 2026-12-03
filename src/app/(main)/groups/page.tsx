@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { SearchBar } from "@/app/(main)/groups/_components/SearchBar";
 import { GroupCard } from "@/app/(main)/groups/_components/GroupCard";
@@ -100,22 +101,14 @@ export default function GroupsPage() {
 
   const normalizedSearch = search.trim().toLowerCase();
 
-  const matchingGroups = normalizedSearch? 
-  groups.filter((group) => {
-    const interests = (group.criteriaOptionIds ?? []).map(
-      (id) => data?.optionValues.get(id) ?? "",
-    );
-    const searchableText = [
-      group.name,
-      group.description ?? "",
-      ...interests,
-    ]
-    .join(" ")
-    .toLowerCase();
+  const matchingGroups = normalizedSearch
+    ? groups.filter((group) => {
+        const interests = (group.criteriaOptionIds ?? []).map((id) => data?.optionValues.get(id) ?? "");
+        const searchableText = [group.name, group.description ?? "", ...interests].join(" ").toLowerCase();
 
-    return searchableText.includes(normalizedSearch);
-  })
-  :groups;
+        return searchableText.includes(normalizedSearch);
+      })
+    : groups;
   // after a group is saved, show the loading cards again, load fresh groups and go back to browsing
   // all is picked so the newest group shows first
   const handleCreated = () => {
@@ -136,14 +129,16 @@ export default function GroupsPage() {
             {data ? (
               matchingGroups.length > 0 ? (
                 matchingGroups.map((group) => (
-                  <GroupCard key={group.id} group={group} optionValues={data.optionValues} />
-              ))
-            ) : (
-              <p>No groups match that search.</p>
-            )
+                  <Link key={group.id} href={`/groups/${group.id}`} draggable={false} className="grid rounded-2xl">
+                    <GroupCard group={group} optionValues={data.optionValues} />
+                  </Link>
+                ))
+              ) : (
+                <p>No groups match that search.</p>
+              )
             ) : (
               Array.from({ length: 4 }, (_, i) => <GroupCard key={i} />)
-            )} 
+            )}
           </div>
         </>
       ) : (
