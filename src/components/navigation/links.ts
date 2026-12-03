@@ -28,7 +28,6 @@ export const NAV: NavItem[] = [
       { label: "Profile", destination: "/profile" },
       { label: "Groups", destination: "/groups" },
       { label: "Shop", destination: "/shop" },
-      { label: "Communities", destination: "/communities" },
     ],
   },
   {

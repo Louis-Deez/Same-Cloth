@@ -22,7 +22,7 @@ export function PublicProfileView({ handle }: { handle: string }) {
 
     loadPublicProfile(handle)
       .then((result) => {
-        if (!cancelled) setProfile(result);
+        if (!cancelled) setProfile( result);
       })
       .catch((cause: unknown) => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load this profile.");
