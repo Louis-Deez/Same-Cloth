@@ -1,5 +1,7 @@
+import Image from "next/image";
 import { GroupData } from "@/models/groups/data";
 import { COLLAGE_LAYOUTS } from "@/app/(main)/groups/_config/groupCollageLayouts";
+import { GROUP_IMAGES } from "@/app/(main)/groups/_config/groupImages";
 
 interface GroupCardProps {
   group?: GroupData;
@@ -57,11 +59,23 @@ export const GroupCard = ({ group, optionValues }: GroupCardProps) => {
           )}
         </div>
         {/* the description only shows for groups that have one */}
-        {group?.description && <p className="line-clamp-2 text-sm">{group.description}</p>}
+        <p className="line-clamp-2 min-h-10 text-sm">{group?.description}</p>
       </div>
       <div className="grid aspect-[12/5] grid-cols-12 grid-rows-12 gap-1">
         {layout.map((cell, i) => (
-          <div key={i} className={`bg-subtle/10 rounded ${cell}`} />
+          <div key={i} className={`bg-subtle/10 relative overflow-hidden rounded ${cell}`}>
+            {/* assigns sample images to each group */}
+            {!loading && GROUP_IMAGES.length > 0 && (
+              <Image
+                src={GROUP_IMAGES[(layoutIndex + i) % GROUP_IMAGES.length]}
+                alt=""
+                fill
+                sizes="(min-width: 1024px) 25vw, 50vw"
+                draggable={false}
+                className="object-cover"
+              />
+            )}
+          </div>
         ))}
       </div>
     </div>
