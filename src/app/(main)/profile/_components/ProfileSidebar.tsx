@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 import React, { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { ImageKind, uploadProfileImage } from "@/lib/supabase/uploadProfileImage";
 import { PlusIcon } from "@radix-ui/react-icons";
 import { useCreatePost } from "@/app/(main)/profile/_components/CreatePostProvider";
@@ -20,7 +21,7 @@ import { loadFollowStats, type FollowStats } from "@/lib/supabase/follows";
 
 export const ProfileSidebar = () => {
   const { profile, user } = useAuth();
-  const { open } = useCreatePost();
+  const { open, postsVersion } = useCreatePost();
   const router = useRouter();
 
   const accountCreationDate = new Date(user?.created_at ?? "");
@@ -73,6 +74,33 @@ useEffect(() => {
     cancelled = true;
   };
 }, [user]);
+
+const [postCount, setPostCount] = useState<number | null>(null);
+
+useEffect(() => {
+  if (!user) return;
+
+  let cancelled = false;
+
+  createClient()
+  .from("post")
+  .select("post_id", { count : "exact", head: true })
+  .eq("user_id",user.id)
+  .then(({ count, error }) => {
+    if(cancelled) return;
+
+    if(error) {
+      console.error("could not load post count.", error);
+      return;
+    }
+
+    setPostCount(count ?? 0);
+  });
+
+  return () => {
+    cancelled = true;
+  };
+}, [user, postsVersion]);
 
   return (
     <div className="bg-surface w-96 shrink-0 border-r">
@@ -134,7 +162,7 @@ useEffect(() => {
           <div className="flex flex-col gap-y-1">
             <div className="flex w-full justify-between">
               <p>Posts</p>
-              <p>124</p>
+              <p>{postCount ?? "-"}</p>
             </div>
             <div className="flex w-full justify-between">
               <p>Followers</p>
