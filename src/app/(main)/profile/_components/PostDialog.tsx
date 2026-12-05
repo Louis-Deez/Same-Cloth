@@ -18,9 +18,16 @@ import { deletePost } from "@/lib/supabase/deletePost";
 import Link from "next/link";
 import { loadPostInteractions, type PostInteractions } from "@/lib/supabase/loadPostInteractions";
 import { addPostComment, setPostLiked } from "@/lib/supabase/postInteractions";
+import {
+  addGroupPostComment,
+  loadGroupPostInteractions,
+  setGroupPostLiked,
+} from "@/lib/supabase/groupPostInteractions";
 
 interface PostDialogProps {
   post: ProfilePost | null;
+  groupId?: string;
+  canInteract?: boolean;
   onClose: () => void;
   onChanged: () => void;
   enableInteractions: boolean;
@@ -38,7 +45,7 @@ interface PostDialogProps {
  * caption, author information, and comments.
  */
 
-export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInteractionsChanged }: PostDialogProps) => {
+export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInteractionsChanged, groupId, canInteract = true, }: PostDialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -58,24 +65,30 @@ export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInt
   }, [post]);
 
   useEffect(() => {
-    if (!post || !enableInteractions || !user) return;
+  if (!post || !enableInteractions || !user) return;
 
-    let cancelled = false;
+  let cancelled = false;
 
-    loadPostInteractions(post.post_id, user.id)
-      .then((result) => {
-        if (!cancelled) setInteractions(result);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) {
-          setInteractionError(cause instanceof Error ? cause.message : "Could not load post interactions.");
-        }
-      });
+  const loadInteractions = groupId
+    ? loadGroupPostInteractions(groupId, post.post_id, user.id)
+    : loadPostInteractions(post.post_id, user.id);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [enableInteractions, post, user]);
+  loadInteractions
+    .then((result) => {
+      if (!cancelled) setInteractions(result);
+    })
+    .catch((cause: unknown) => {
+      if (!cancelled) {
+        setInteractionError(
+          cause instanceof Error ? cause.message : "Could not load post interactions.",
+        );
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, [enableInteractions, groupId, post, user]);
 
   const handleClose = () => {
     setComment("");
@@ -123,43 +136,70 @@ export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInt
   };
 
   const handleToggleLike = async () => {
-    if (!post || !user || !interactions || interactionPending) return;
+  if (!post || !user || !canInteract || !interactions || interactionPending) return;
 
-    setInteractionPending(true);
-    setInteractionError(null);
+  setInteractionPending(true);
+  setInteractionError(null);
 
-    try {
-      await setPostLiked(post.post_id, user.id, !interactions.likedByCurrentUser);
-      const updated = await loadPostInteractions(post.post_id, user.id);
-      setInteractions(updated);
-      onInteractionsChanged(post.post_id, updated);
-    } catch (cause) {
-      setInteractionError(cause instanceof Error ? cause.message : "Could not update your like.");
-    } finally {
-      setInteractionPending(false);
+  try {
+    if (groupId) {
+      await setGroupPostLiked(
+        groupId,
+        post.post_id,
+        user.id,
+        !interactions.likedByCurrentUser,
+      );
+    } else {
+      await setPostLiked(
+        post.post_id,
+        user.id,
+        !interactions.likedByCurrentUser,
+      );
     }
-  };
+
+    const updated = groupId
+      ? await loadGroupPostInteractions(groupId, post.post_id, user.id)
+      : await loadPostInteractions(post.post_id, user.id);
+
+    setInteractions(updated);
+    onInteractionsChanged(post.post_id, updated);
+  } catch (cause) {
+    setInteractionError(cause instanceof Error ? cause.message : "Could not update your like.");
+  } finally {
+    setInteractionPending(false);
+  }
+};
 
   const handleAddComment = async () => {
-    if (!post || !user || interactionPending) return;
-    const body = comment.trim();
-    if (!body) return;
+  if (!post || !user || !canInteract || interactionPending) return;
 
-    setInteractionPending(true);
-    setInteractionError(null);
+  const body = comment.trim();
+  if (!body) return;
 
-    try {
+  setInteractionPending(true);
+  setInteractionError(null);
+
+  try {
+    if (groupId) {
+      await addGroupPostComment(groupId, post.post_id, user.id, body);
+    } else {
       await addPostComment(post.post_id, user.id, body);
-      setComment("");
-      const updated = await loadPostInteractions(post.post_id, user.id);
-      setInteractions(updated);
-      onInteractionsChanged(post.post_id, updated);
-    } catch (cause) {
-      setInteractionError(cause instanceof Error ? cause.message : "Could not add your comment.");
-    } finally {
-      setInteractionPending(false);
     }
-  };
+
+    setComment("");
+
+    const updated = groupId
+      ? await loadGroupPostInteractions(groupId, post.post_id, user.id)
+      : await loadPostInteractions(post.post_id, user.id);
+
+    setInteractions(updated);
+    onInteractionsChanged(post.post_id, updated);
+  } catch (cause) {
+    setInteractionError(cause instanceof Error ? cause.message : "Could not add your comment.");
+  } finally {
+    setInteractionPending(false);
+  }
+};
 
   return (
     <dialog
@@ -312,7 +352,7 @@ export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInt
                     <button
                       type="button"
                       onClick={handleToggleLike}
-                      disabled={!user || !interactions || interactionPending}
+                      disabled={!user || !canInteract || !interactions || interactionPending}
                       aria-label={interactions?.likedByCurrentUser ? "Unlike" : "Like"}
                       className="flex cursor-pointer items-center gap-x-1 disabled:cursor-not-allowed"
                     >
@@ -329,30 +369,34 @@ export const PostDialog = ({ post, enableInteractions, onClose, onChanged, onInt
                     </div>
                   </div>
 
-                  <div className="flex gap-x-2">
-                    <input
-                      type="text"
-                      maxLength={2000}
-                      placeholder="Add a comment..."
-                      value={comment}
-                      disabled={!user || interactionPending}
-                      onChange={(event) => setComment(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          void handleAddComment();
-                        }
-                      }}
-                      className="border-line flex-1 rounded-xl border px-3 py-2"
-                    />
-                    <Button
-                      icon={<PaperPlaneIcon />}
-                      primary
-                      disabled={!user || !comment.trim() || interactionPending}
-                      className="px-4!"
-                      onClick={handleAddComment}
-                    />
-                  </div>
+                  {canInteract ? (
+                <div className="flex gap-x-2">
+                  <input
+                    type="text"
+                    maxLength={2000}
+                    placeholder="Add a comment..."
+                    value={comment}
+                    disabled={!user || interactionPending}
+                    onChange={(event) => setComment(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void handleAddComment();
+                      }
+                    }}
+                    className="border-line flex-1 rounded-xl border px-3 py-2"
+                  />
+                  <Button
+                    icon={<PaperPlaneIcon />}
+                    primary
+                    disabled={!user || !comment.trim() || interactionPending}
+                    className="px-4!"
+                    onClick={handleAddComment}
+                  />
+                </div>
+              ) : (
+                <p className="text-muted">Join this group to like or comment.</p>
+              )}
                 </>
               )}
             </div>
