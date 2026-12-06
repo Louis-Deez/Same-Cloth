@@ -6,14 +6,16 @@ import { GROUP_IMAGES } from "@/app/(main)/groups/_config/groupImages";
 interface GroupCardProps {
   group?: GroupData;
   optionValues?: ReadonlyMap<number, string>;
+  images?: readonly string[];
 }
 
 /**
  * @param group - The group to display. Leave it out to show the loading version of the card
  * @param optionValues - option_id -> option_value from answer_option, used to turn criteriaOptionIds into hashtags
+ * @param images - The group's post photos, placed in the collage before any sample images
  */
 
-export const GroupCard = ({ group, optionValues }: GroupCardProps) => {
+export const GroupCard = ({ group, optionValues, images }: GroupCardProps) => {
   const loading = !group;
   const bubble = loading ? "select-none scale-y-75 rounded bg-black/5 text-transparent" : "";
   const sharedCount = group?.matchedOptionIds?.length ?? 0;
@@ -62,21 +64,27 @@ export const GroupCard = ({ group, optionValues }: GroupCardProps) => {
         <p className="line-clamp-2 min-h-10 text-sm">{group?.description}</p>
       </div>
       <div className="grid aspect-[12/5] grid-cols-12 grid-rows-12 gap-1">
-        {layout.map((cell, i) => (
-          <div key={i} className={`bg-subtle/10 relative overflow-hidden rounded ${cell}`}>
-            {/* assigns sample images to each group */}
-            {!loading && GROUP_IMAGES.length > 0 && (
-              <Image
-                src={GROUP_IMAGES[(layoutIndex + i) % GROUP_IMAGES.length]}
-                alt=""
-                fill
-                sizes="(min-width: 1024px) 25vw, 50vw"
-                draggable={false}
-                className="object-cover"
-              />
-            )}
-          </div>
-        ))}
+        {layout.map((cell, i) => {
+          const postImage = images?.[i];
+          const src = postImage ?? GROUP_IMAGES[(layoutIndex + i) % GROUP_IMAGES.length];
+
+          return (
+            <div key={i} className={`bg-subtle/10 relative overflow-hidden rounded ${cell}`}>
+              {/* assigns sample images to each group */}
+              {!loading && src && (
+                <Image
+                  src={src}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  unoptimized={postImage !== undefined}
+                  draggable={false}
+                  className="object-cover"
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

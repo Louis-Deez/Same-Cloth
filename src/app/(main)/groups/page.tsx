@@ -17,6 +17,7 @@ import { loadOptionValues } from "@/lib/supabase/loadOptionValues";
 import { loadSelectedOptionIds } from "@/lib/supabase/loadSelectedOptionIds";
 import { loadGroups } from "@/lib/supabase/loadGroups";
 import { loadGroupOptions } from "@/lib/supabase/loadGroupOptions";
+import { loadGroupImages } from "@/lib/supabase/loadGroupImages";
 
 /**
  * groups page: currently contains tabs, a search bar, filters, group cards and the create group form
@@ -37,6 +38,7 @@ export default function GroupsPage() {
     selectedOptionIds: number[];
     groups: GroupData[];
     groupOptions: SelectionData[];
+    imagesByGroup: Map<string, string[]>;
   } | null>(null);
 
   useEffect(() => {
@@ -50,22 +52,28 @@ export default function GroupsPage() {
     if (!userId) return;
     let cancelled = false;
 
-    Promise.all([loadOptionValues(), loadSelectedOptionIds(userId), loadGroups(), loadGroupOptions()]).then(
-      ([options, picks, groupRows, groupOptionRows]) => {
-        if (cancelled) return;
-        if (options.error) console.error("Could not load the group hashtags:", options.error);
-        if (picks.error) console.error("Could not load your picks:", picks.error);
-        if (groupRows.error) console.error("Could not load the groups:", groupRows.error);
-        if (groupOptionRows.error) console.error("Could not load the group interests:", groupOptionRows.error);
-        setLoaded({
-          userId,
-          optionValues: options.optionValues,
-          selectedOptionIds: picks.optionIds,
-          groups: groupRows.groups,
-          groupOptions: groupOptionRows.options,
-        });
-      },
-    );
+    Promise.all([
+      loadOptionValues(),
+      loadSelectedOptionIds(userId),
+      loadGroups(),
+      loadGroupOptions(),
+      loadGroupImages(),
+    ]).then(([options, picks, groupRows, groupOptionRows, groupImages]) => {
+      if (cancelled) return;
+      if (options.error) console.error("Could not load the group hashtags:", options.error);
+      if (picks.error) console.error("Could not load your picks:", picks.error);
+      if (groupRows.error) console.error("Could not load the groups:", groupRows.error);
+      if (groupOptionRows.error) console.error("Could not load the group interests:", groupOptionRows.error);
+      if (groupImages.error) console.error("Could not load the group photos:", groupImages.error);
+      setLoaded({
+        userId,
+        optionValues: options.optionValues,
+        selectedOptionIds: picks.optionIds,
+        groups: groupRows.groups,
+        groupOptions: groupOptionRows.options,
+        imagesByGroup: groupImages.imagesByGroup,
+      });
+    });
     return () => {
       cancelled = true;
     };
@@ -130,7 +138,11 @@ export default function GroupsPage() {
               matchingGroups.length > 0 ? (
                 matchingGroups.map((group) => (
                   <Link key={group.id} href={`/groups/${group.id}`} draggable={false} className="grid rounded-2xl">
-                    <GroupCard group={group} optionValues={data.optionValues} />
+                    <GroupCard
+                      group={group}
+                      optionValues={data.optionValues}
+                      images={data.imagesByGroup.get(group.id)}
+                    />
                   </Link>
                 ))
               ) : (
