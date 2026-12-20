@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
 
-// loads the option ids the user selected at signup
 export async function loadSelectedOptionIds(userId: string): Promise<{ optionIds: number[]; error?: string }> {
   const supabase = createClient();
 
